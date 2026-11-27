@@ -1,0 +1,38 @@
+{
+  "name": "zcode-ai-quota",
+  "version": "0.1.0",
+  "description": "查询多家 AI provider 的额度/用量，识别订阅制或计量模式；侧栏面板可视化。",
+  "description_i18n": {
+    "en": "Query quotas/usage across AI providers, classify coding-plan vs metered, with a visual side panel.",
+    "zh-CN": "一条命令查完所有 AI provider 的额度：DeepSeek / GLM Coding / ChatGPT(Codex) / LiteLLM 网关 / OpenAI；识别订阅制 coding plan 与计量模式，侧栏面板可视化。"
+  },
+  "author": { "name": "Descartes476" },
+  "license": "MIT",
+  "skills": "skills",
+  "mcpServers": {
+    "ai-quota": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${ZCODE_PLUGIN_ROOT}/server/server.mjs"],
+      "cwd": "${ZCODE_PROJECT_DIR}",
+      "env": {
+        "ZCODE_WORKSPACE_ROOT": "${ZCODE_PROJECT_DIR}"
+      }
+    }
+  },
+  "ui": {
+    "surfaces": [
+      {
+        "id": "quota",
+        "title": {
+          "zh-CN": "AI 额度",
+          "en-US": "AI Quota"
+        },
+        "icon": "gauge",
+        "server": "ai-quota",
+        "resourceUri": "ui://zcode-ai-quota/panel.html",
+        "availability": "session"
+      }
+    ]
+  }
+}

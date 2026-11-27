@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 额度</title>
+<style>
+:root{
+  --bg:#eef0f3;--card:#f6f7f9;--fg:#1f2329;--fg2:#4e5560;--fg3:#8a9099;
+  --border:rgba(0,0,0,.07);--border2:rgba(0,0,0,.14);--track:rgba(0,0,0,.08);--hover:rgba(0,0,0,.045);
+  --accent:#3b82f6;--red:#e5484d;--orange:#f59e0b;--purple:#8b5cf6;
+}
+[data-theme="dark"]{
+  --bg:#16181d;--card:#1e2128;--fg:#e8eaed;--fg2:#b4b9c3;--fg3:#7e8490;
+  --border:rgba(255,255,255,.08);--border2:rgba(255,255,255,.16);--track:rgba(255,255,255,.1);--hover:rgba(255,255,255,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 "PingFang SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{padding:20px 22px 50px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:4px}
+.title{font-size:21px;font-weight:700;display:flex;align-items:center;gap:9px;margin:0}
+.title svg{color:var(--accent)}
+.actions{display:flex;align-items:center;gap:10px}
+.lastq{font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.btn{border:1px solid var(--border2);background:transparent;color:var(--fg2);border-radius:8px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-family:inherit}
+.btn:hover{background:var(--hover)}
+.btn[disabled]{opacity:.5;cursor:default}
+.sub{margin:5px 0 16px;font-size:12.5px;color:var(--fg3)}
+.card{border:1px solid var(--border);border-radius:12px;padding:13px 15px 11px;margin-bottom:11px;background:var(--card)}
+.card.fail{border-color:rgba(229,72,77,.4)}
+.chead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cname{font-size:15px;font-weight:650}
+.badge{font-size:11.5px;padding:1px 9px;border-radius:999px;font-weight:600;letter-spacing:.2px}
+.conf{font-size:11.5px;color:var(--fg3)}
+.spacer{flex:1}
+.meta{margin-top:2px;font-size:11.5px;color:var(--fg3);word-break:break-all}
+.plan{margin-top:8px;font-size:12.5px;color:var(--fg2)}
+.balance{margin-top:9px;font-size:13px}
+.win{display:grid;grid-template-columns:96px 1fr 44px auto;align-items:center;gap:10px;margin-top:9px}
+.winlabel{font-size:12.5px;color:var(--fg2);white-space:nowrap}
+.track{height:7px;border-radius:999px;background:var(--track);overflow:hidden}
+.fill{height:100%;border-radius:999px;transition:width .18s ease}
+.pct{font-size:12px;font-variant-numeric:tabular-nums;text-align:right;color:var(--fg2)}
+.count{font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.warn{margin-top:6px;font-size:11.5px;color:var(--fg3)}
+.credits{margin-top:8px;font-size:12px;color:var(--fg2)}
+.iconbtn{border:none;background:transparent;color:var(--fg3);cursor:pointer;font-size:14px;line-height:1;padding:3px 5px;border-radius:6px;font-family:inherit}
+.iconbtn:hover{background:var(--hover);color:var(--fg2)}
+.iconbtn[disabled]{opacity:.45;cursor:default}
+.link{border:none;background:transparent;color:var(--accent);cursor:pointer;font-size:12px;font-family:inherit;padding:2px 5px;border-radius:6px;line-height:1.2}
+.link:hover{background:var(--hover);text-decoration:underline}
+.failrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;color:var(--red);font-size:12.5px}
+.btnsm{padding:2px 10px;font-size:12px}
+.correct{display:inline-flex;align-items:center;gap:6px;margin-left:6px}
+.correct input{width:86px;border:1px solid var(--border2);border-radius:6px;padding:2px 6px;font-size:12px;font-family:inherit;background:var(--bg);color:var(--fg);box-sizing:border-box}
+.correct input[disabled]{opacity:.55}
+.correct .err{color:var(--red);font-size:11.5px}
+.error{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--red);border-radius:10px;padding:10px 12px;color:var(--red);font-size:13px;margin-bottom:12px}
+.notice{margin:-4px 0 12px;font-size:12px;color:var(--red)}
+.empty{color:var(--fg3);font-size:13px;line-height:1.8}
+.hint{margin-top:16px;font-size:11.5px;color:var(--fg3)}
+.toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--fg);color:var(--bg);border-radius:9px;padding:7px 14px;font-size:12.5px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:80%}
+.toast.show{opacity:.92}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" class="toast"></div>
+<script>
+'use strict'
+// ================================================================ protocol
+var PANEL_VERSION = '0.1.0'
+var PROTOCOL_VERSION = '2026-01-26'
+var APP_NAME = 'zcode-ai-quota'
+
+var rpcId = 0
+var pending = new Map()
+var hostWindow = (window.parent !== window) ? window.parent : null
+var hostContext = null
+var hostCapabilities = null
+var offline = hostWindow === null
+
+function postToHost(message) {
+  if (hostWindow === null) return
+  try { hostWindow.postMessage(message, '*') } catch (e) { /* host 不在了 */ }
+}
+
+function rpc(method, params) {
+  if (hostWindow === null) return Promise.reject(new Error('no host'))
+  return new Promise(function (resolve, reject) {
+    var id = ++rpcId
+    pending.set(id, { resolve: resolve, reject: reject })
+    postToHost({ jsonrpc: '2.0', id: id, method: method, params: params })
+    setTimeout(function () {
+      if (pending.has(id)) {
+        pending.delete(id)
+        reject(new Error('timeout: ' + method))
+      }
+    }, 60000) // provider 查询可能要十几秒，放宽到 60s
+  })
+}
+
+function notifyHost(method, params) {
+  postToHost({ jsonrpc: '2.0', method: method, params: params })
+}
+
+window.addEventListener('message', function (event) {
+  if (hostWindow !== null && event.source !== hostWindow) return
+  var data = event.data
+  if (data === null || typeof data !== 'object') return
+  if (data.id !== undefined && data.id !== null && (data.result !== undefined || data.error !== undefined)) {
+    var entry = pending.get(data.id)
+    if (entry !== undefined) {
+      pending.delete(data.id)
+      if (data.error !== undefined && data.error !== null) {
+        entry.reject(new Error(data.error.message !== undefined && data.error.message !== '' ? data.error.message : 'host error'))
+      } else {
+        entry.resolve(data.result)
+      }
+    }
+    return
+  }
+  if (data.method === 'ui/notifications/host-context-changed') {
+    var params = data.params ?? {}
+    hostContext = Object.assign({}, hostContext ?? {}, params)
+    if (params.theme !== undefined && params.theme !== null) applyTheme(params.theme)
+  }
+})
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light')
+}
+
+// ================================================================ tools
+function extractText(result) {
+  if (result !== null && typeof result === 'object' && Array.isArray(result.content)) {
+    for (var i = 0; i < result.content.length; i++) {
+      if (result.content[i] && result.content[i].type === 'text') return result.content[i].text
+    }
+  }
+  return ''
+}
+
+async function callTool(name, args) {
+  var result = await rpc('tools/call', { name: name, arguments: args ?? {} })
+  if (result !== null && typeof result === 'object') {
+    if (result.isError === true) throw new Error(extractText(result) || '工具执行失败')
+    if (result.structuredContent !== undefined) return result.structuredContent
+    var text = extractText(result)
+    try { return JSON.parse(text) } catch (e) { return null }
+  }
+  return null
+}
+
+// ================================================================ state
+var state = {
+  phase: 'loading',   // loading | ready | error
+  data: null,         // quota_snapshot 的返回
+  error: null,
+  overrides: {},      // id -> { phase: 'loading' | 'done' | 'error', account?, error? }
+  busyAll: false,
+  correct: null,      // { id, value, saving, error } | undefined
+}
+
+var MODES = {
+  'coding-plan': { label: '订阅制', color: '#8b5cf6' },
+  metered: { label: '计量', color: '#3b82f6' },
+  unknown: { label: '未识别', color: '#9aa0a6' }
+}
+var CURRENCY_SYMBOL = { USD: 'US$', CNY: '¥', EUR: '€', JPY: 'JP¥' }
+
+// ================================================================ format
+function esc(value) {
+  return String(value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+}
+
+function modeOf(mode) {
+  return MODES[mode] || MODES.unknown
+}
+
+function money(amount, currency, fixedDigits) {
+  if (amount === undefined || amount === null || isNaN(Number(amount))) return '—'
+  var symbol = CURRENCY_SYMBOL[currency] || (currency ? currency + ' ' : '')
+  var value = Math.abs(Number(amount))
+  var digits = Number.isFinite(fixedDigits) ? fixedDigits : value > 0 && value < 0.01 ? 6 : value < 1 ? 4 : 2
+  return symbol + Number(amount).toFixed(digits)
+}
+
+/** 小额显示成「<¥0.01」，避免一串 0.000067。 */
+function moneyShort(amount, currency) {
+  var value = Number(amount)
+  if (!isNaN(value) && value > 0 && value < 0.01) return '<' + money(0.01, currency, 2)
+  return money(amount, currency, 2)
+}
+
+function count(value) {
+  if (value === undefined || value === null || isNaN(Number(value))) return '—'
+  return Math.round(Number(value)).toLocaleString('en-US')
+}
+
+function percentOf(item) {
+  if (item.percent !== undefined && item.percent !== null && !isNaN(Number(item.percent))) {
+    return Math.min(100, Math.max(0, Number(item.percent)))
+  }
+  if (item.used === undefined || item.used === null) return null
+  if (item.limit !== undefined && Number(item.limit) > 0) {
+    return Math.min(100, Math.max(0, (Number(item.used) / Number(item.limit)) * 100))
+  }
+  return null
+}
+
+function barColor(percent) {
+  if (percent === null) return 'var(--track)'
+  if (percent >= 90) return 'var(--red)'
+  if (percent >= 70) return 'var(--orange)'
+  return 'var(--accent)'
+}
+
+function pad2(value) {
+  return value < 10 ? '0' + value : String(value)
+}
+
+/** 重置时刻：今天只给 HH:mm，跨天补上 MM-DD；不做「N 分钟后」这种会过期的说法。 */
+function formatReset(timestamp, now) {
+  if (timestamp === undefined || timestamp === null || isNaN(Number(timestamp))) return ''
+  var date = new Date(Number(timestamp))
+  var current = new Date(now === undefined ? Date.now() : now)
+  var sameDay = date.getFullYear() === current.getFullYear()
+    && date.getMonth() === current.getMonth()
+    && date.getDate() === current.getDate()
+  var clock = pad2(date.getHours()) + ':' + pad2(date.getMinutes())
+  return sameDay ? '重置 ' + clock : '重置 ' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate()) + ' ' + clock
+}
+
+function formatClock(timestamp) {
+  if (timestamp === undefined || timestamp === null || isNaN(Number(timestamp))) return ''
+  var date = new Date(Number(timestamp))
+  return pad2(date.getHours()) + ':' + pad2(date.getMinutes()) + ':' + pad2(date.getSeconds())
+}
+
+function toast(message) {
+  var el = document.getElementById('toast')
+  el.textContent = message
+  el.classList.add('show')
+  clearTimeout(toast.timer)
+  toast.timer = setTimeout(function () { el.classList.remove('show') }, 2400)
+}
+
+/** HTTP 状态翻译成人话：404 最常见（宿主半区没加载），别让用户猜。 */
+function describeError(message) {
+  if (/HTTP 404/.test(message)) return '面板接口未注册（HTTP 404）——插件宿主没加载，重启 ZCode 后重试'
+  return message
+}
+
+function openExternal(url) {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return
+  try { window.open(url, '_blank', 'noopener,noreferrer') } catch (error) { /* 弹窗被拦截：不打断面板 */ }
+}
+
+// ================================================================ actions
+async function loadSnapshot() {
+  var data = await callTool('quota_snapshot', {})
+  if (data !== null && typeof data === 'object' && Array.isArray(data.known)) {
+    state.data = data
+    if (state.phase !== 'ready') state.phase = 'ready'
+    render()
+    return true
+  }
+  return false
+}
+
+async function refreshOne(id) {
+  if (typeof id !== 'string' || id === '') return
+  state.overrides[id] = { phase: 'loading' }
+  render()
+  try {
+    var account = await callTool('quota_refresh_one', { id: id })
+    if (account !== null && typeof account === 'object' && account.id !== undefined) {
+      state.overrides[id] = { phase: 'done', account: account }
+    } else {
+      state.overrides[id] = { phase: 'error', error: '返回体缺少 account' }
+    }
+  } catch (error) {
+    state.overrides[id] = { phase: 'error', error: error.message }
+  }
+  render()
+}
+
+async function refreshAll() {
+  if (state.busyAll) return
+  state.busyAll = true
+  render()
+  try {
+    var payload = await callTool('quota_refresh_all', {})
+    if (payload !== null && typeof payload === 'object' && Array.isArray(payload.accounts)) {
+      state.data = payload
+      state.overrides = {}
+      state.busyAll = false
+      state.phase = 'ready'
+    } else {
+      state.busyAll = false
+      toast('全部查询失败：返回体不完整')
+    }
+  } catch (error) {
+    state.busyAll = false
+    toast('全部查询失败：' + error.message)
+  }
+  render()
+}
+
+async function correctSave() {
+  var current = state.correct
+  if (current === undefined || current === null || current.saving === true) return
+  var monthly = Number(current.value)
+  if (!Number.isFinite(monthly) || monthly <= 0) {
+    state.correct = Object.assign({}, current, { error: '请输入大于 0 的数字' })
+    render()
+    return
+  }
+  state.correct = Object.assign({}, current, { saving: true, error: null })
+  render()
+  try {
+    var result = await callTool('quota_correct_monthly', { id: current.id, monthly: monthly })
+    // 用返回的 account 替换该卡片；没有快照时（account 为 null）只收起修正框。
+    if (result !== null && typeof result === 'object' && result.account) {
+      state.overrides[current.id] = { phase: 'done', account: result.account }
+    }
+    state.correct = null
+    toast('月额度已修正（carryOver ' + (result !== null && result.carryOver !== undefined ? result.carryOver : '?') + '）')
+  } catch (error) {
+    state.correct = Object.assign({}, state.correct, { saving: false, error: error.message })
+  }
+  render()
+}
+
+// ================================================================ render
+function renderBalance(balance) {
+  if (balance === null || typeof balance !== 'object') return ''
+  if (balance.kind === 'prepaid') {
+    var parts = []
+    if (balance.granted !== undefined) parts.push('赠金 ' + money(balance.granted, balance.currency))
+    if (balance.toppedUp !== undefined) parts.push('充值 ' + money(balance.toppedUp, balance.currency))
+    var spent = balance.spent === undefined || balance.spent === 0
+      ? ''
+      : ' · 累计消费 ' + money(balance.spent, balance.currency)
+    return '<div class="balance">余额 ' + money(balance.amount, balance.currency)
+      + (parts.length > 0 ? '（' + parts.join(' / ') + '）' : '')
+      + (balance.available === false ? ' · 余额不足' : ' · 可用') + spent + '</div>'
+  }
+  if (balance.kind === 'budget') {
+    // 换算过就把原始 USD 值写出来，避免把网关的记账单位当成账单币种。
+    var native = balance.native === undefined
+      ? ''
+      : '（' + money(balance.native.amount, balance.native.currency) + ' × ' + balance.rate + '）'
+    var used = money(balance.amount, balance.currency) + native
+    if (balance.unlimited) {
+      return '<div class="balance">已用 ' + used + ' · 上限≈无上限</div>'
+    }
+    var limitText = balance.limit === undefined ? '未设上限' : money(balance.limit, balance.currency)
+    var remaining = balance.remaining === undefined ? '' : ' · 剩余 ' + money(balance.remaining, balance.currency)
+    var cycle = balance.budgetDuration ? ' · 周期 ' + balance.budgetDuration : ''
+    return '<div class="balance">已用 ' + used + ' / 上限 ' + limitText + cycle + remaining + '</div>'
+  }
+  if (balance.kind === 'credits') {
+    return '<div class="balance">信用额度 ' + money(balance.amount, balance.currency)
+      + (balance.remaining === undefined ? '' : ' · 剩余 ' + money(balance.remaining, balance.currency)) + '</div>'
+  }
+  return ''
+}
+
+function correctControl(accountId) {
+  var c = state.correct
+  if (c === null || c === undefined || c.id !== accountId) {
+    return '<button type="button" class="link" data-action="correct-open" data-id="' + esc(accountId)
+      + '" title="把「本月已用」改成台账外的实际值">修正</button>'
+  }
+  var saving = c.saving === true
+  return '<span class="correct">'
+    + '<input id="correct-input" type="number" min="0" step="0.01" value="' + esc(c.value) + '"'
+    + (saving ? ' disabled' : '') + ' placeholder="本月已用" title="金额与展示币种一致；会按「目标值 − 台账实测」补 carryOver">'
+    + '<button type="button" class="btn btnsm"' + (saving || c.value === '' ? ' disabled' : '') + ' data-action="correct-save">保存</button>'
+    + '<button type="button" class="btn btnsm"' + (saving ? ' disabled' : '') + ' data-action="correct-cancel">取消</button>'
+    + (c.error ? '<span class="err">' + esc(c.error) + '</span>' : '')
+    + '</span>'
+}
+
+function renderWindow(item, accountId) {
+  var percent = percentOf(item)
+  var limit = Number(item.limit)
+  var counts = (typeof item.summary === 'string' && item.summary !== ''
+    ? item.summary
+    : count(item.used) + ' / ' + count(item.limit) + ' ' + (item.unitLabel || ''))
+    + (item.resetAt ? ' · ' + formatReset(item.resetAt) : '')
+  var correctable = item.label === '月额度' && Number.isFinite(limit) && limit > 0
+  return '<div class="win">'
+    + '<span class="winlabel">' + esc(item.label || '额度') + '</span>'
+    + '<div class="track"><div class="fill" style="width:' + (percent === null ? 0 : percent) + '%;background:' + barColor(percent) + '"></div></div>'
+    + '<span class="pct">' + (percent === null ? '—' : Math.round(percent) + '%') + '</span>'
+    + '<span class="count">' + esc(counts) + (correctable ? correctControl(accountId) : '') + '</span>'
+    + '</div>'
+}
+
+function renderAccountCard(account) {
+  var mode = modeOf(account.mode)
+  var failed = account.ok !== true
+  // 「未查询」不是失败：网关这类账户不自动查，卡片保持中性色。
+  var notQueried = failed && account.error !== null && account.error !== undefined && account.error.code === 'not-queried'
+  var busy = false
+  var override = state.overrides[account.id]
+  if (override !== undefined && override !== null && override.phase === 'loading') busy = true
+
+  var badgeStyle = busy
+    ? 'background:rgba(59,130,246,.12);color:var(--accent)'
+    : notQueried
+      ? 'background:rgba(154,160,166,.16);color:var(--fg3)'
+      : failed
+        ? 'background:rgba(229,72,77,.12);color:var(--red)'
+        : 'background:' + mode.color + '1f;color:' + mode.color
+  var badgeText = busy ? '查询中…' : notQueried ? '未查询' : failed ? '查询失败' : mode.label
+
+  var html = []
+  html.push('<div class="card' + (failed && !notQueried ? ' fail' : '') + '">')
+  html.push('<div class="chead">')
+  html.push('<span class="cname">' + esc(account.label || account.id) + '</span>')
+  html.push('<span class="badge" style="' + badgeStyle + '">' + badgeText + '</span>')
+  if (!failed && !busy && account.confidence) {
+    html.push('<span class="conf" title="模式识别置信度：' + Math.round(account.confidence * 100) + '%">' + Math.round(account.confidence * 100) + '%</span>')
+  }
+  if (account.cached && !failed && !busy) html.push('<span class="conf">缓存</span>')
+  html.push('<span class="spacer"></span>')
+  if (account.usageUrl) {
+    html.push('<button type="button" class="link" data-action="open-url" data-url="' + esc(account.usageUrl) + '" title="' + esc(account.usageUrl) + '">详情 ↗</button>')
+  }
+  if (!failed && !busy) {
+    html.push('<button type="button" class="iconbtn" data-action="refresh-one" data-id="' + esc(account.id) + '" title="重新查询 ' + esc(account.label || account.id) + '">↻</button>')
+  }
+  html.push('</div>')
+  html.push('<div class="meta">' + esc(account.type) + (account.owner ? ' · ' + esc(account.owner) : '') + '</div>')
+
+  if (busy) {
+    // 只有这一张卡在查：页面别处照常显示上次结果。
+    html.push('<div class="plan" style="color:var(--fg3)">正在查询…</div>')
+  } else if (failed) {
+    var message = override !== undefined && override !== null && override.phase === 'error'
+      ? override.error
+      : (account.error !== null && account.error !== undefined && account.error.message ? account.error.message : '查询失败')
+    html.push('<div class="failrow"><span>✗ ' + esc(message) + '</span>'
+      + '<button type="button" class="btn btnsm" data-action="refresh-one" data-id="' + esc(account.id) + '">重试</button></div>')
+  } else {
+    var plan = account.plan
+    if (plan !== null && plan !== undefined) {
+      var detail = [plan.tier, plan.cycle, plan.renewAt ? plan.renewAt + ' 续订' : null]
+        .filter(function (item) { return typeof item === 'string' && item !== '' })
+        .join(' · ')
+      html.push('<div class="plan">套餐 ' + esc(plan.name || '未知') + (detail ? '（' + esc(detail) + '）' : '') + '</div>')
+    }
+    html.push(renderBalance(account.balance))
+    var windows = account.windows || []
+    for (var i = 0; i < windows.length; i++) {
+      html.push(renderWindow(windows[i], account.id))
+    }
+    var credits = account.credits || []
+    if (credits.length > 0) {
+      var dates = credits.map(function (credit) {
+        if (!credit.expiresAt) return '长期'
+        var date = new Date(credit.expiresAt)
+        return pad2(date.getMonth() + 1) + '-' + pad2(date.getDate())
+      })
+      html.push('<div class="credits">重置卡 ' + credits.length + ' 张 · 到期 ' + dates.join(' / ') + '</div>')
+    }
+  }
+
+  var warnings = account.warnings || []
+  for (var w = 0; w < Math.min(warnings.length, 3); w++) {
+    html.push('<div class="warn">⚠ ' + esc(warnings[w]) + '</div>')
+  }
+  html.push('</div>')
+  return html.join('')
+}
+
+function gaugeGlyph() {
+  return '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16.5a8 8 0 1116 0"/><path d="M12 16.5l4.2-6.2"/><circle cx="12" cy="16.6" r="1.5" fill="currentColor" stroke="none"/><path d="M3.2 19.7h17.6"/></svg>'
+}
+
+function isNotQueried(account) {
+  return account.error !== null && account.error !== undefined && account.error.code === 'not-queried'
+}
+
+function renderInner() {
+  var html = []
+  html.push('<div class="head">')
+  html.push('<h1 class="title">' + gaugeGlyph() + 'AI 额度</h1>')
+  html.push('<div class="actions">')
+  if (state.data !== null && state.data.generatedAt) {
+    html.push('<span class="lastq">上次查询 ' + formatClock(state.data.generatedAt) + '</span>')
+  }
+  html.push('<button type="button" class="btn"' + (state.busyAll ? ' disabled' : '') + ' data-action="refresh-all">' + (state.busyAll ? '查询中…' : '全部查询') + '</button>')
+  html.push('</div></div>')
+
+  if (state.phase === 'error' && state.data === null) {
+    html.push('<div class="sub">接口不可用</div>')
+    html.push('<div class="error"><span>' + esc(describeError(state.error)) + '</span>'
+      + '<button type="button" class="btn btnsm" data-action="refresh-all">重试</button></div>')
+    return html.join('')
+  }
+  if (state.data === null) {
+    html.push('<div class="sub">读取上次结果…</div>')
+    return html.join('')
+  }
+
+  var known = Array.isArray(state.data.known) ? state.data.known : []
+  var savedAccounts = Array.isArray(state.data.accounts) ? state.data.accounts : []
+  var savedById = {}
+  for (var s = 0; s < savedAccounts.length; s++) savedById[savedAccounts[s].id] = savedAccounts[s]
+
+  // 以 known 列表为准渲染卡片：没查过的先占位，避免「查完才出现」。
+  var accounts = known.length > 0
+    ? known.map(function (item) {
+      var base = savedById[item.id] !== undefined ? savedById[item.id] : {
+        id: item.id,
+        label: item.label,
+        type: item.type,
+        ok: false,
+        mode: 'unknown',
+        confidence: 0,
+        balance: null,
+        windows: [],
+        plan: null,
+        credits: [],
+        warnings: [],
+        error: { code: 'not-queried', message: '还没查询过，点右侧 ↻' }
+      }
+      var override = state.overrides[item.id]
+      if (override === undefined || override === null) return base
+      if (override.phase === 'done') return override.account
+      if (override.phase === 'error') {
+        return Object.assign({}, base, {
+          ok: false, mode: 'unknown', balance: null, windows: [], plan: null, cached: false,
+          error: { code: 'retry-failed', message: override.error }
+        })
+      }
+      return base
+    })
+    : savedAccounts
+
+  var okCount = accounts.filter(function (a) { return a.ok }).length
+  var notQueriedCount = accounts.filter(isNotQueried).length
+  var failedCount = accounts.filter(function (a) { return !a.ok && !isNotQueried(a) }).length
+
+  html.push('<div class="sub">')
+  if (accounts.length === 0) {
+    html.push('还没有查询结果，点右上角「全部查询」')
+  } else {
+    html.push(okCount + '/' + accounts.length + ' 个 provider 可用'
+      + (failedCount > 0 ? ' · ' + failedCount + ' 失败可重试' : '')
+      + (notQueriedCount > 0 ? ' · ' + notQueriedCount + ' 需手动查询' : ''))
+  }
+  html.push('</div>')
+
+  if (state.phase === 'error' && state.data !== null) {
+    html.push('<div class="notice">刷新失败：' + esc(describeError(state.error)) + '（下面是上次结果）</div>')
+  }
+  if (accounts.length === 0) {
+    html.push('<div class="empty">还没有查询过，所以没有可显示的结果。<br>点右上角「全部查询」查一次；查到的结果会存下来，下次打开面板直接显示。</div>')
+  }
+  for (var i = 0; i < accounts.length; i++) {
+    html.push(renderAccountCard(accounts[i]))
+  }
+  if (accounts.length > 0) {
+    html.push('<div class="hint">数据来自各 provider 的额度接口；网关类 provider 若没有管理权限，会用一次 1-token 请求读响应头估算。</div>')
+  }
+  return html.join('')
+}
+
+function preserveFocus() {
+  var el = document.activeElement
+  if (el === null || el === document.body || el.id === '') return null
+  var saved = { id: el.id, start: null, end: null }
+  try {
+    if (typeof el.selectionStart === 'number') { saved.start = el.selectionStart; saved.end = el.selectionEnd }
+  } catch (e) { /* 非文本输入 */ }
+  return saved
+}
+
+function restoreFocus(saved) {
+  if (saved === null) return
+  var el = document.getElementById(saved.id)
+  if (el === null) return
+  el.focus()
+  try {
+    if (saved.start !== null && typeof el.setSelectionRange === 'function') el.setSelectionRange(saved.start, saved.end)
+  } catch (e) { /* select 没有 selectionStart */ }
+}
+
+function render() {
+  var saved = preserveFocus()
+  document.getElementById('app').innerHTML = '<div class="wrap">' + renderInner() + '</div>'
+  restoreFocus(saved)
+  reportSize()
+}
+
+// ================================================================ size
+var lastReportedHeight = 0
+var sizeFrame = 0
+
+function reportSize() {
+  if (sizeFrame !== 0) return
+  sizeFrame = requestAnimationFrame(function () {
+    sizeFrame = 0
+    var height = Math.ceil(document.documentElement.getBoundingClientRect().height)
+    if (Math.abs(height - lastReportedHeight) < 2) return
+    lastReportedHeight = height
+    notifyHost('ui/notifications/size-changed', { height: height })
+  })
+}
+
+if (typeof ResizeObserver === 'function') {
+  new ResizeObserver(reportSize).observe(document.documentElement)
+}
+window.addEventListener('resize', reportSize)
+
+// ================================================================ events
+document.getElementById('app').addEventListener('click', function (event) {
+  var target = event.target.closest('[data-action]')
+  if (target === null || target === undefined) return
+  var action = target.getAttribute('data-action')
+  switch (action) {
+    case 'refresh-all':
+      if (state.data === null) { bootLoad(); return }
+      refreshAll()
+      break
+    case 'refresh-one': refreshOne(target.getAttribute('data-id')); break
+    case 'open-url': openExternal(target.getAttribute('data-url')); break
+    case 'correct-open':
+      state.correct = { id: target.getAttribute('data-id'), value: '', saving: false, error: null }
+      render()
+      break
+    case 'correct-save': correctSave(); break
+    case 'correct-cancel':
+      if (state.correct !== null && state.correct !== undefined && state.correct.saving === true) return
+      state.correct = null
+      render()
+      break
+  }
+})
+
+document.getElementById('app').addEventListener('keydown', function (event) {
+  var target = event.target
+  if (event.key === 'Enter' && target.id === 'correct-input') correctSave()
+})
+
+document.getElementById('app').addEventListener('input', function (event) {
+  if (event.target.id === 'correct-input' && state.correct !== null && state.correct !== undefined) {
+    state.correct.value = event.target.value
+    if (state.correct.error !== null && state.correct.error !== undefined) {
+      state.correct.error = null
+      render() // 输入变化只发生在输入框自己身上，重渲染会恢复焦点
+    }
+  }
+})
+
+// ================================================================ boot
+async function connect() {
+  if (hostWindow === null) return
+  try {
+    var result = await rpc('ui/initialize', {
+      appInfo: { name: APP_NAME, version: PANEL_VERSION },
+      appCapabilities: {},
+      protocolVersion: PROTOCOL_VERSION
+    })
+    hostContext = (result !== null && typeof result === 'object') ? (result.hostContext ?? null) : null
+    hostCapabilities = (result !== null && typeof result === 'object') ? (result.hostCapabilities ?? null) : null
+    if (hostContext !== null && hostContext.theme !== undefined && hostContext.theme !== null) applyTheme(hostContext.theme)
+  } catch (error) {
+    toast('面板初始化失败：' + error.message)
+  }
+  notifyHost('ui/notifications/initialized')
+}
+
+var DEMO = {
+  generatedAt: Date.now(),
+  okCount: 3,
+  accounts: [
+    {
+      id: 'deepseek-account', label: 'DeepSeek 账号', type: 'deepseek-account', ok: true,
+      mode: 'metered', confidence: 0.95,
+      balance: { kind: 'prepaid', currency: 'CNY', amount: 46.65, granted: 37.94, toppedUp: 8.71, available: true, spent: 124.26 },
+      windows: [], plan: null, credits: [], warnings: [], error: null, owner: 'DK', cached: false
+    },
+    {
+      id: 'glm-coding-cn', label: 'GLM Coding（国内）', type: 'zai-coding', ok: true,
+      mode: 'coding-plan', confidence: 0.98,
+      balance: null,
+      windows: [
+        { label: '周窗口', used: 8897, limit: 10000, percent: 88.97, unitLabel: '学分', summary: '8,897 / 10,000 学分', resetAt: Date.now() + 5 * 86400_000 },
+        { label: '5 小时窗口', used: 2004, limit: 2000, percent: 100, unitLabel: '学分', summary: '2,004 / 2,000 学分', resetAt: Date.now() + 5400_000 }
+      ],
+      plan: { name: 'GLM Coding Lite', tier: 'lite', cycle: 'quarterly', renewAt: '2026-12-28', status: 'VALID' },
+      credits: [], warnings: [], error: null, cached: false
+    },
+    {
+      id: 'company-gw', label: '公司AI网关', type: 'litellm', ok: true,
+      mode: 'metered', confidence: 0.92,
+      balance: { kind: 'budget', currency: 'CNY', amount: 23.62, limit: 999999, unlimited: true, native: { currency: 'USD', amount: 3.28 }, rate: 7.2 },
+      windows: [
+        { label: '日额度', used: undefined, limit: 20, percent: undefined, summary: '— / ¥20.00' },
+        { label: '月额度', used: 23.62, limit: 150, percent: 15.7, summary: '¥23.62 / ¥150.00', resetAt: Date.now() + 4 * 86400_000 }
+      ],
+      plan: null, credits: [],
+      warnings: ['/key/info 不可用（HTTP 403），改用 chat 响应头估算', '通过 chat 探测（模型 kimi-k2）读取，该次成本 0.00002'],
+      error: null, usageUrl: 'https://example.com/usage', cached: true
+    }
+  ],
+  known: [
+    { id: 'deepseek-account', label: 'DeepSeek 账号', type: 'deepseek-account', manualOnly: false },
+    { id: 'glm-coding-cn', label: 'GLM Coding（国内）', type: 'zai-coding', manualOnly: false },
+    { id: 'company-gw', label: '公司AI网关', type: 'litellm', manualOnly: true }
+  ]
+}
+
+async function bootLoad() {
+  state.phase = 'loading'
+  state.error = null
+  render()
+  try {
+    var loaded = await loadSnapshot()
+    if (!loaded) {
+      state.phase = 'error'
+      state.error = '返回体不是 JSON 对象'
+      render()
+    }
+  } catch (error) {
+    state.phase = 'error'
+    state.error = error.message
+    render()
+  }
+}
+
+async function boot() {
+  applyTheme('light')
+  render()
+  await connect()
+  if (offline) {
+    state.phase = 'ready'
+    state.data = DEMO
+    render()
+    return
+  }
+  await bootLoad()
+  // 快照到手之后逐张卡后台查询：页面先出来，谁在查只有谁显示「查询中」。
+  var known = state.data !== null && Array.isArray(state.data.known) ? state.data.known : []
+  for (var i = 0; i < known.length; i++) {
+    if (known[i].manualOnly !== true) refreshOne(known[i].id)
+  }
+  // 每 30s 静默同步一次快照（定时抓取会在后台并入结果）；不发任何外部请求。
+  setInterval(function () {
+    loadSnapshot().catch(function () { /* 下个周期再试 */ })
+  }, 30000)
+}
+
+boot()
+</script>
+</body>
+</html>

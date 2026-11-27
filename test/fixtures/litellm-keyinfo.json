@@ -1,0 +1,10 @@
+{
+  "key": "sk-...redacted",
+  "info": {
+    "spend": 12.5,
+    "max_budget": 200,
+    "budget_duration": "1mo",
+    "budget_reset_at": "2026-12-01T00:00:00Z",
+    "key_alias": "team-dev"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "object": "page",
+  "data": [
+    {
+      "object": "bucket",
+      "start_time": 1793520000,
+      "end_time": 1793606400,
+      "results": [
+        { "object": "organization.costs.result", "amount": { "value": 3.12, "currency": "usd" }, "line_item": null, "project_id": null }
+      ]
+    },
+    {
+      "object": "bucket",
+      "start_time": 1793606400,
+      "end_time": 1793692800,
+      "results": [
+        { "object": "organization.costs.result", "amount": { "value": 7.97, "currency": "usd" }, "line_item": null, "project_id": null },
+        { "object": "organization.costs.result", "amount": { "value": 0.5, "currency": "usd" }, "line_item": "gpt-4o", "project_id": null }
+      ]
+    }
+  ],
+  "has_more": false,
+  "next_page": null
+}

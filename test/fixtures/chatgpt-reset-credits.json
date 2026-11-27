@@ -1,0 +1,36 @@
+{
+  "credits": [
+    {
+      "id": "RateLimitResetCredit_c78d7e8be6588191963aa2da496b5d19",
+      "reset_type": "codex_rate_limits",
+      "is_supported_by_plan": true,
+      "status": "available",
+      "granted_at": "2026-10-31T18:41:56.108366Z",
+      "expires_at": "2026-11-30T18:41:56.108366Z",
+      "redeemed_at": null,
+      "title": "Full reset (Weekly + 5 hr)",
+      "description": "You've been granted one free rate limit reset."
+    },
+    {
+      "id": "RateLimitResetCredit_9e5f319446608191878e434867097842",
+      "reset_type": "codex_rate_limits",
+      "is_supported_by_plan": true,
+      "status": "available",
+      "granted_at": "2026-11-01T20:31:23.310798Z",
+      "expires_at": "2026-12-01T20:31:23.310798Z",
+      "redeemed_at": null,
+      "title": "Full reset (Weekly + 5 hr)",
+      "description": "You've been granted one free rate limit reset."
+    },
+    {
+      "id": "RateLimitResetCredit_redeemed",
+      "status": "redeemed",
+      "granted_at": "2026-10-01T00:00:00Z",
+      "expires_at": "2026-10-31T00:00:00Z",
+      "title": "Full reset (Weekly + 5 hr)"
+    }
+  ],
+  "available_count": 2,
+  "total_earned_count": 0,
+  "history_enabled": true
+}

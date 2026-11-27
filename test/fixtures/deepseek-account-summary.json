@@ -1,0 +1,19 @@
+{
+  "code": 0,
+  "msg": "",
+  "data": {
+    "biz_code": 0,
+    "biz_msg": "",
+    "biz_data": {
+      "normal_wallets": [
+        { "currency": "CNY", "balance": "8.7106899600000000", "token_estimation": "0" }
+      ],
+      "bonus_wallets": [
+        { "currency": "CNY", "balance": "37.9362814000000000", "token_estimation": "0" }
+      ],
+      "total_costs": [
+        { "currency": "CNY", "amount": "124.2642158400000000" }
+      ]
+    }
+  }
+}
