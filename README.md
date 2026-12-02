@@ -85,3 +85,20 @@ node scripts/live-check.mjs # 用本机真实凭证跑一遍（DeepSeek 登录�
 ```
 
 零依赖：Node ≥ 18，无 npm install。
+
+## 桌面端部署注意（宿主壳模式）
+
+侧栏面板（MCP App surface）在 ZCode 桌面端要求 MCP server 通过**官方宿主壳**启动：
+
+```
+command: <ZCode桌面安装目录>/ZCode.exe（或 ZCode Preview.exe）
+args:    [<同目录>/resources/glm/zcode.cjs, "__zcode-plugin-host", "${ZCODE_PLUGIN_ROOT}/server/server.mjs"]
+env:     { ELECTRON_RUN_AS_NODE: "1", ZCODE_PLUGIN_ID: "<name>@<marketplace>" }
+```
+
+直接 `node server/server.mjs` 工具调用一切正常，但面板会报 **"MCP App connection is unavailable"**
+（面板沙箱由 `plugin-ui-bridge.prepareSandbox` 建立，只有宿主壳提供）。
+
+- CLI 场景不受影响，`node` 直启即可；
+- 本仓库的 `install.mjs`（在 local-marketplace 目录）装完会自动把缓存副本的 manifest 改写成宿主壳模式，源码保持可移植；
+- 另注意：宿主壳不依赖系统 Node；但若走 `node` 直启（CLI），需要机器上有 Node ≥ 18。
