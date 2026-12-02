@@ -66,7 +66,8 @@ export function buildBudget({
   const amount = scale(spend)
   const limit = scale(maxBudget)
   const remaining = amount !== undefined && limit !== undefined ? Math.max(0, limit - amount) : undefined
-  const converted = factor !== 1 || display !== 'USD'
+  // 只有真的折算了才附原生值：rate=1 时金额就是记账原值（如人民币记账网关），别画蛇添足「(US$x × 1)」。
+  const converted = factor !== 1
   return {
     kind: 'budget',
     currency: display,
@@ -247,7 +248,7 @@ async function listModels(base, headers, { request, timeoutMs }) {
 }
 
 /** 路线 2：探测 chat，读 x-litellm-* 头。 */
-async function probeViaChat(account, base, headers, { request, timeoutMs, warnings }) {
+async function probeViaChat(account, base, headers, { request, timeoutMs, warnings, statePath }) {
   const apiModels = await listModels(base, headers, { request, timeoutMs })
   const candidates = probeCandidates({ ...account, models: [...(account?.models ?? []), ...apiModels] }, [])
   if (candidates.length === 0) {
@@ -298,7 +299,7 @@ async function probeViaChat(account, base, headers, { request, timeoutMs, warnin
       const detected = detectMode({ type, headers: probe.headers, status: probe.status })
       if (balance.unlimited) warnings.push('网关未设置有效预算上限（max_budget 缺失或接近无穷大）')
       warnings.push(`通过 chat 探测（模型 ${model}）读取，该次成本 ${probe.headers['x-litellm-response-cost'] ?? '未知'}`)
-      const limits = limitWindows(account, balance.amount)
+      const limits = limitWindows(account, balance.amount, statePath === undefined ? {} : { path: statePath })
       warnings.push(...limits.warnings)
       return okResult({
         ...detected,
@@ -322,7 +323,7 @@ async function probeViaChat(account, base, headers, { request, timeoutMs, warnin
   })
 }
 
-export async function query(account, { timeoutMs = 15000, request = fetchJson } = {}) {
+export async function query(account, { timeoutMs = 15000, request = fetchJson, statePath } = {}) {
   const base = String(account?.baseURL ?? '').replace(/\/+$/, '')
   const { key, source } = resolveApiKey(account)
   // 网关没有通用的「用量控制台」地址，只有配置里写了才给详情链接。
@@ -353,7 +354,7 @@ export async function query(account, { timeoutMs = 15000, request = fetchJson } 
         const detected = detectMode({ type, payload: response.json, headers: response.headers })
         const balance = buildBudget({ ...parsed, ...currencyOptions(account) })
         if (balance.unlimited) warnings.push('网关未设置有效预算上限（max_budget 缺失或接近无穷大）')
-        const limits = limitWindows(account, balance.amount)
+        const limits = limitWindows(account, balance.amount, statePath === undefined ? {} : { path: statePath })
         warnings.push(...limits.warnings)
         return okResult({
           ...detected,
@@ -381,7 +382,7 @@ export async function query(account, { timeoutMs = 15000, request = fetchJson } 
     warnings.push(`/key/info 不可用（HTTP ${managementStatus}），改用 chat 响应头估算`)
   }
 
-  const probed = await probeViaChat(account, base, headers, { request, timeoutMs, warnings })
+  const probed = await probeViaChat(account, base, headers, { request, timeoutMs, warnings, statePath })
   // probeViaChat 直接往 warnings 里追加，这里只做去重合并，避免同一条提示出现两遍。
   return {
     ...probed,

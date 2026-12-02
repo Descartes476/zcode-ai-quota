@@ -109,53 +109,31 @@ document.getElementById('panel-slot').appendChild(frame)
 </html>`
 }
 
-/** 演示快照：三张典型卡片（预付余额 / 订阅制窗口 / 网关预算 + 月额度修正入口）。 */
-function seedDemoSnapshot() {
-  const file = join(dataDir, 'last.json')
-  if (existsSync(file)) return
-  mkdirSync(dataDir, { recursive: true })
-  writeFileSync(file, JSON.stringify({
-    ok: true,
-    generatedAt: Date.now(),
-    okCount: 3,
-    accounts: [
-      {
-        id: 'deepseek-account', label: 'DeepSeek 账号', type: 'deepseek-account', ok: true,
-        mode: 'metered', confidence: 0.95,
-        balance: { kind: 'prepaid', currency: 'CNY', amount: 46.65, granted: 37.94, toppedUp: 8.71, available: true, spent: 124.26 },
-        windows: [], plan: null, credits: [], warnings: [], error: null, owner: 'DK', cached: false,
-      },
-      {
-        id: 'glm-coding-cn', label: 'GLM Coding（国内）', type: 'zai-coding', ok: true,
-        mode: 'coding-plan', confidence: 0.98,
-        balance: null,
-        windows: [
-          { label: '周窗口', used: 8897, limit: 10000, percent: 88.97, unitLabel: '学分', summary: '8,897 / 10,000 学分', resetAt: Date.now() + 5 * 86400_000 },
-          { label: '5 小时窗口', used: 2004, limit: 2000, percent: 100.2, unitLabel: '学分', summary: '2,004 / 2,000 学分', resetAt: Date.now() + 5400_000 },
-        ],
-        plan: { name: 'GLM Coding Lite', tier: 'lite', cycle: 'quarterly', renewAt: '2026-12-28', status: 'VALID' },
-        credits: [], warnings: [], error: null, cached: false,
-      },
-      {
-        id: 'company-gw', label: '公司AI网关', type: 'litellm', ok: true,
-        mode: 'metered', confidence: 0.92,
-        balance: { kind: 'budget', currency: 'CNY', amount: 23.62, limit: 999999, unlimited: true, native: { currency: 'USD', amount: 3.28 }, rate: 7.2 },
-        windows: [
-          { label: '日额度', used: undefined, limit: 20, percent: undefined, summary: '— / ¥20.00' },
-          { label: '月额度', used: 23.62, limit: 150, percent: 15.7, summary: '¥23.62 / ¥150.00', resetAt: Date.now() + 4 * 86400_000 },
-        ],
-        plan: null, credits: [],
-        warnings: ['/key/info 不可用（HTTP 403），改用 chat 响应头估算', '通过 chat 探测（模型 kimi-k2）读取，该次成本 0.00002'],
-        error: null, usageUrl: 'https://example.com/usage', cached: true,
-      },
-    ],
-    known: [
-      { id: 'deepseek-account', label: 'DeepSeek 账号', type: 'deepseek-account', manualOnly: false },
-      { id: 'glm-coding-cn', label: 'GLM Coding（国内）', type: 'zai-coding', manualOnly: false },
-      { id: 'company-gw', label: '公司AI网关', type: 'litellm', manualOnly: true },
-    ],
-    cached: true,
-  }, null, 2), 'utf8')
+/** 起 mock litellm 网关（本进程的子进程），返回端口号。 */
+async function startMockGateway() {
+  const { spawn } = await import('node:child_process')
+  const port = 18000 + Math.floor(Math.random() * 20000)
+  const child = spawn(
+    process.execPath,
+    // 剥离测试运行器环境标记：mock 脚本靠它区分「被扫描」和「被测试 spawn」
+    [join(here, 'mock-gateway.mjs'), String(port)],
+    {
+      stdio: ['ignore', 'pipe', 'inherit'],
+      env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+    },
+  )
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('mock 网关启动超时')), 10000)
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk) => {
+      if (chunk.includes(`mock litellm :${port}`)) {
+        clearTimeout(timer)
+        resolve()
+      }
+    })
+  })
+  child.unref()
+  return port
 }
 
 async function main() {
@@ -169,20 +147,34 @@ async function main() {
     process.exit(1)
   }
   const panelHtml = readFileSync(PANEL_FILE, 'utf8')
-  if (process.env.ZCODE_PANEL_HOST_LIVE !== '1') seedDemoSnapshot()
+  // 默认对着本地 mock 网关跑真实引擎链路（面板数据由 mock 计数算出，不依赖真实凭证）；
+  // --live 才切真实环境（自动发现 + 本机凭证）。
+  const live = args.includes('--live')
+  let accounts = []
+  if (!live) {
+    const mockPort = await startMockGateway()
+    accounts = [
+      {
+        id: 'mock-gw',
+        type: 'litellm',
+        label: 'Mock 网关',
+        baseURL: `http://127.0.0.1:${mockPort}`,
+        apiKey: 'mock-key',
+        currency: 'CNY',
+        rate: 1,
+        limits: { daily: 20, monthly: 150 },
+        spendScope: 'day',
+        dayStartHour: 8,
+      },
+    ]
+  }
   const handleMethod = createMethodHandler({
     engineConfig: {
       snapshotPath: join(dataDir, 'last.json'),
       overridesPath: join(dataDir, 'overrides.json'),
       statePath: join(dataDir, 'state.json'),
-      // live 目检默认不自动发现（避免截图依赖本机凭证）；想看真实数据就开 ZCODE_PANEL_HOST_LIVE=1。
-      // 演示账户让 known/修正链路有真实目标（刷新会失败在凭证上，不影响渲染）。
-      autoDiscover: process.env.ZCODE_PANEL_HOST_LIVE === '1',
-      accounts: process.env.ZCODE_PANEL_HOST_LIVE === '1' ? [] : [
-        { id: 'deepseek-account', type: 'deepseek-account', label: 'DeepSeek 账号' },
-        { id: 'glm-coding-cn', type: 'zai-coding', label: 'GLM Coding（国内）', apiKey: 'demo-key' },
-        { id: 'company-gw', type: 'litellm', label: '公司AI网关', apiKey: 'demo-key', manualOnly: true },
-      ],
+      autoDiscover: live,
+      accounts,
     },
     noCaptures: true,
   })

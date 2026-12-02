@@ -551,7 +551,9 @@ function renderInner() {
   var failedCount = accounts.filter(function (a) { return !a.ok && !isNotQueried(a) }).length
 
   html.push('<div class="sub">')
-  if (accounts.length === 0) {
+  if (offline) {
+    html.push('离线预览：未连接宿主，无数据。面板要在 ZCode 里打开才有真实额度。')
+  } else if (accounts.length === 0) {
     html.push('还没有查询结果，点右上角「全部查询」')
   } else {
     html.push(okCount + '/' + accounts.length + ' 个 provider 可用'
@@ -680,47 +682,6 @@ async function connect() {
   notifyHost('ui/notifications/initialized')
 }
 
-var DEMO = {
-  generatedAt: Date.now(),
-  okCount: 3,
-  accounts: [
-    {
-      id: 'deepseek-account', label: 'DeepSeek 账号', type: 'deepseek-account', ok: true,
-      mode: 'metered', confidence: 0.95,
-      balance: { kind: 'prepaid', currency: 'CNY', amount: 46.65, granted: 37.94, toppedUp: 8.71, available: true, spent: 124.26 },
-      windows: [], plan: null, credits: [], warnings: [], error: null, owner: 'DK', cached: false
-    },
-    {
-      id: 'glm-coding-cn', label: 'GLM Coding（国内）', type: 'zai-coding', ok: true,
-      mode: 'coding-plan', confidence: 0.98,
-      balance: null,
-      windows: [
-        { label: '周窗口', used: 8897, limit: 10000, percent: 88.97, unitLabel: '学分', summary: '8,897 / 10,000 学分', resetAt: Date.now() + 5 * 86400_000 },
-        { label: '5 小时窗口', used: 2004, limit: 2000, percent: 100, unitLabel: '学分', summary: '2,004 / 2,000 学分', resetAt: Date.now() + 5400_000 }
-      ],
-      plan: { name: 'GLM Coding Lite', tier: 'lite', cycle: 'quarterly', renewAt: '2026-12-28', status: 'VALID' },
-      credits: [], warnings: [], error: null, cached: false
-    },
-    {
-      id: 'company-gw', label: '公司AI网关', type: 'litellm', ok: true,
-      mode: 'metered', confidence: 0.92,
-      balance: { kind: 'budget', currency: 'CNY', amount: 23.62, limit: 999999, unlimited: true, native: { currency: 'USD', amount: 3.28 }, rate: 7.2 },
-      windows: [
-        { label: '日额度', used: undefined, limit: 20, percent: undefined, summary: '— / ¥20.00' },
-        { label: '月额度', used: 23.62, limit: 150, percent: 15.7, summary: '¥23.62 / ¥150.00', resetAt: Date.now() + 4 * 86400_000 }
-      ],
-      plan: null, credits: [],
-      warnings: ['/key/info 不可用（HTTP 403），改用 chat 响应头估算', '通过 chat 探测（模型 kimi-k2）读取，该次成本 0.00002'],
-      error: null, usageUrl: 'https://example.com/usage', cached: true
-    }
-  ],
-  known: [
-    { id: 'deepseek-account', label: 'DeepSeek 账号', type: 'deepseek-account', manualOnly: false },
-    { id: 'glm-coding-cn', label: 'GLM Coding（国内）', type: 'zai-coding', manualOnly: false },
-    { id: 'company-gw', label: '公司AI网关', type: 'litellm', manualOnly: true }
-  ]
-}
-
 async function bootLoad() {
   state.phase = 'loading'
   state.error = null
@@ -744,8 +705,9 @@ async function boot() {
   render()
   await connect()
   if (offline) {
+    // 离线（浏览器直接打开 html）：不渲染任何假数据，明确告知无宿主。
     state.phase = 'ready'
-    state.data = DEMO
+    state.data = { generatedAt: null, okCount: 0, accounts: [], known: [], cached: false, offline: true }
     render()
     return
   }
