@@ -23,17 +23,24 @@ function tempRoot() {
   return mkdtempSync(join(tmpdir(), 'zcode-aq-server-'))
 }
 
-/** handler + stub fetch（不联网），数据目录全部指向临时位置。 */
+/** handler + 注入 request（不联网），数据目录全部指向临时位置。 */
 function handlerWith() {
   const root = tempRoot()
-  // stub fetch：deepseek 官方余额接口
-  globalThis.fetch = async (url) => ({
-    ok: true,
-    status: 200,
-    headers: new Map([['content-type', 'application/json']]),
-    text: async () => (String(url).includes('api.deepseek.com') ? deepseekBalance : '{}'),
-  })
+  // 假 request：deepseek 官方余额接口（fetch 形状，headers 为小写键对象）
+  const request = async (url) => {
+    const isDeepseek = String(url).includes('api.deepseek.com')
+    const text = isDeepseek ? deepseekBalance : '{}'
+    return {
+      ok: true,
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+      text,
+      json: text === '{}' ? {} : JSON.parse(text),
+      latencyMs: 1,
+    }
+  }
   return createMethodHandler({
+    request,
     engineConfig: {
       autoDiscover: false,
       accounts: [{ id: 'deepseek', type: 'deepseek', label: 'DeepSeek 官方', apiKey: 'test-key' }],

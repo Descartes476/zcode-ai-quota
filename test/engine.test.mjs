@@ -22,23 +22,28 @@ function tempPaths() {
   }
 }
 
-function stubFetch() {
+/** 注入引擎的假 request（fetch 形状）：不联网，deepseek 适配器读到固定余额 fixture。 */
+function stubRequest() {
   let calls = 0
-  globalThis.fetch = async () => {
+  const request = async () => {
     calls += 1
     return {
       ok: true,
       status: 200,
-      headers: new Map([['content-type', 'application/json']]),
-      text: async () => deepseekBalance,
+      headers: { 'content-type': 'application/json' },
+      text: deepseekBalance,
+      json: JSON.parse(deepseekBalance),
+      latencyMs: 1,
     }
   }
-  return { count: () => calls, reset: () => { calls = 0 } }
+  request.count = () => calls
+  request.reset = () => { calls = 0 }
+  return request
 }
 
 function makeEngine({ accounts = [{ id: 'deepseek', type: 'deepseek', label: 'DeepSeek 官方', apiKey: 'test-key' }] } = {}) {
   const paths = tempPaths()
-  const fetchCalls = stubFetch()
+  const request = stubRequest()
   const engine = createEngine({
     autoDiscover: false,
     cacheTtlMs: 60000,
@@ -46,8 +51,8 @@ function makeEngine({ accounts = [{ id: 'deepseek', type: 'deepseek', label: 'De
     snapshotPath: paths.snapshotPath,
     overridesPath: paths.overridesPath,
     statePath: paths.statePath,
-  })
-  return { engine, paths, fetchCalls }
+  }, { request })
+  return { engine, paths, fetchCalls: request }
 }
 
 test('snapshot：只读上次快照 + known 清单（带 manualOnly 标记），不发外部请求', async () => {
@@ -117,7 +122,7 @@ test('correct：carryOver 写进覆盖项、快照月额度立即生效', async 
     accounts: { gw: { samples: [{ t: monthStart, spend: 10 }, { t: monthStart + 3600_000, spend: 23.5 }] } },
   }), 'utf8')
 
-  stubFetch()
+  // 修正流不发起网络请求（只读台账 + 写覆盖项 + 改快照），无需注入 request。
   const engine = createEngine({
     autoDiscover: false,
     accounts: [{ id: 'gw', type: 'litellm', label: '公司AI网关', apiKey: 'k', currency: 'CNY', limits: { monthly: 150 } }],

@@ -142,7 +142,10 @@ async function runTool(engine, name, args) {
  */
 export function createMethodHandler(deps = {}) {
   const config = deps.config ?? readConfigFile()
-  const engine = deps.engine ?? createEngine(deps.engineConfig ?? config)
+  // deps.request：注入自定义请求函数（测试防联网），透传给引擎 → 适配器。
+  const engine =
+    deps.engine ??
+    createEngine(deps.engineConfig ?? config, deps.request === undefined ? {} : { request: deps.request })
   if (deps.startCaptures !== false && engine.startCaptures !== undefined && deps.noCaptures !== true) {
     engine.startCaptures()
   }
